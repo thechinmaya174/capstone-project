@@ -39,6 +39,16 @@ In Swagger UI, use **Try it out** and **Execute** for each request:
 
 The `device_type` must be `router`, `switch`, or `server`; `ip_address` must be IPv4; and `status` is `online` or `offline`, defaulting to `online`. Duplicate IDs return `409`, missing devices return `404`, and invalid input returns `422`.
 
+`GET /devices` returns a JSON list sorted by `device_id`. Optional `status` and `device_type` filters combine with a case-insensitive `search` substring over the ID, name, and IP address. `limit` must be 1–100 and `offset` must be nonnegative. Without either pagination parameter all matches are returned; with only `offset`, the default page size is 50.
+
+To insert 15 sample devices into the same SQLite database used by the app, run from this directory:
+
+```powershell
+python -m scripts.seed_devices
+```
+
+The script uses stable `netpulse-demo-*` device IDs, skips IDs that already exist without modifying them, and reports inserted and skipped counts. Its sample IP addresses are documentation-only addresses, not real probe targets. Run it from the same working directory as the server so both use the same database.
+
 An alert is created only on an **online-to-offline transition**. Registering an already-offline device or repeating an offline update does not create an alert. Returning online and going offline again creates a new alert.
 
 There is no public DELETE endpoint. To demonstrate all four CRUD operations without changing the app database, run:
