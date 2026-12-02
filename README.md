@@ -2,7 +2,7 @@
 
 This repository contains the NetPulse FastAPI capstone exercises: a network-device API developed through hands-on work on application structure, asynchronous programming, SQLite persistence, and structured logging.
 
-The runnable project is in **[fastapiCapstone-/](./fastapiCapstone-/)**. Run commands from that directory, not the repository root. See its [README](./fastapiCapstone-/README.md) for setup, API examples, testing, architecture, and limitations.
+The backend is in **[fastapiCapstone-/](./fastapiCapstone-/)**. Run backend commands from that directory, not the repository root. See its [README](./fastapiCapstone-/README.md) for setup, API examples, testing, architecture, and limitations. The React device dashboard is in **[frontend/](./frontend/)**; see its [README](./frontend/README.md) for startup instructions.
 
 ## Training progression
 
