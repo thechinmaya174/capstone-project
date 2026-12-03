@@ -95,6 +95,8 @@ def test_sqlite_endpoints_and_persistence(api_database):
 
 			assert (await request("POST", "/devices", device))[0] == 409
 			assert (await request("POST", "/devices", {**device, "device_id": "invalid", "ip_address": "::1"}))[0] == 422
+			assert (await request("POST", "/devices", {**device, "name": "  "}))[0] == 422
+			assert (await request("POST", "/devices", {**device, "device_type": "firewall"}))[0] == 422
 			assert (await request("GET", "/devices/missing"))[0] == 404
 			assert (await request("PATCH", "/devices/missing/status", {"status": "offline"}))[0] == 404
 			assert (await request("PATCH", "/devices/router-01/status", {"status": "invalid"}))[0] == 422
