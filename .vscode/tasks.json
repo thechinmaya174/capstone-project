@@ -4,7 +4,7 @@
 		{
 			"label": "Run NetPulse backend",
 			"type": "shell",
-			"command": "${workspaceFolder}\\.venv\\Scripts\\python.exe",
+			"command": "${workspaceFolder}/fastapiCapstone-/.venv/bin/python",
 			"args": [
 				"-m",
 				"uvicorn",
@@ -12,10 +12,10 @@
 				"--host",
 				"127.0.0.1",
 				"--port",
-				"8011"
+				"8000"
 			],
 			"options": {
-				"cwd": "${workspaceFolder}\\fastapiCapstone-"
+				"cwd": "${workspaceFolder}/fastapiCapstone-"
 			},
 			"isBackground": true,
 			"problemMatcher": []

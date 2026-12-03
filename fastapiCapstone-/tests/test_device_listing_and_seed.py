@@ -56,6 +56,34 @@ def test_listing_filters_search_and_pagination(client):
 	assert [device["device_id"] for device in client.get(
 		"/devices", params={"search": "192.0.2.65"}
 	).json()] == ["device-64"]
+	assert client.get("/devices", params={"search": "no-such-device"}).json() == []
+
+
+@pytest.mark.parametrize("status", ["online", "offline"])
+def test_status_filter_returns_only_requested_status(client, status):
+	response = client.get("/devices", params={"status": status})
+	assert response.status_code == 200
+	devices = response.json()
+	assert devices
+	assert {device["status"] for device in devices} == {status}
+
+
+@pytest.mark.parametrize("device_type", ["router", "switch", "server"])
+def test_device_type_filter_returns_only_requested_type(client, device_type):
+	if device_type == "server":
+		created = client.post("/devices", json={
+			"device_id": "server-filter-check",
+			"name": "Server filter check",
+			"device_type": "server",
+			"ip_address": "198.51.100.220",
+		})
+		assert created.status_code == 201
+
+	response = client.get("/devices", params={"device_type": device_type})
+	assert response.status_code == 200
+	devices = response.json()
+	assert devices
+	assert {device["device_type"] for device in devices} == {device_type}
 
 
 @pytest.mark.parametrize("params", [
