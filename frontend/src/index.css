@@ -1,7 +1,28 @@
 :root {
   font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  color: #17243a;
-  background: #f3f6fa;
+  color: #1b2d21;
+  background: #f3f6f1;
+  --color-ink: #1b2d21;
+  --color-muted: #596c5e;
+  --color-muted-soft: #738276;
+  --color-canvas: #f3f6f1;
+  --color-surface: #ffffff;
+  --color-border: #d3ddd2;
+  --color-border-soft: #e5ebe4;
+  --color-table-head: #f6f8f4;
+  --color-forest: #28543a;
+  --color-forest-hover: #1f432f;
+  --color-forest-mid: #3b744c;
+  --color-forest-soft: #e8f2e9;
+  --color-forest-border: #b6d2b9;
+  --color-amber: #bd7a1a;
+  --color-amber-ink: #80500f;
+  --color-amber-soft: #fff3db;
+  --color-amber-border: #e8c993;
+  --color-error: #8e3f29;
+  --color-error-soft: #fff3ef;
+  --color-error-border: #e9c2b6;
+  --color-placeholder: #819084;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
 }
@@ -9,4 +30,4 @@
 * { box-sizing: border-box; }
 body { margin: 0; min-width: 320px; }
 h1, h2, p { margin: 0; }
-*:focus-visible { outline: 3px solid #2a72ca; outline-offset: 3px; }
+*:focus-visible { outline: 3px solid var(--color-amber); outline-offset: 3px; }

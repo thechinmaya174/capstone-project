@@ -4,6 +4,7 @@ from app.events import create_offline_alert
 from app.logging_config import device_id_fingerprint
 from app.models import (
 	DeviceCreate,
+	DeviceAnalytics,
 	DeviceResponse,
 	DeviceStatus,
 	DeviceSummary,
@@ -95,6 +96,15 @@ class DeviceService:
 			offline_count=status_counts["offline"],
 			device_types=sorted(device_types),
 		)
+
+	def get_device_analytics(self) -> DeviceAnalytics:
+		analytics = self._repository.get_device_analytics()
+		logger.info(
+			"device_analytics_generated",
+			total_devices=analytics.total_devices,
+			total_alerts=analytics.total_alerts,
+		)
+		return analytics
 
 	def get_device(self, device_id: str) -> DeviceResponse:
 		device = self._repository.get_device(device_id)

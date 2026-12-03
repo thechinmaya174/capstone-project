@@ -23,6 +23,24 @@ export type DeviceFilters = {
   deviceType?: DeviceType
 }
 
+export type DeviceAnalytics = {
+  total_devices: number
+  online_devices: number
+  offline_devices: number
+  device_type_counts: { device_type: DeviceType; count: number }[]
+  status_counts: { status: Device['status']; count: number }[]
+  total_alerts: number
+  alert_counts_per_device: { device_id: string; name: string; alert_count: number }[]
+  repeated_alert_devices: { device_id: string; name: string; alert_count: number }[]
+  latest_alerts: {
+    alert_id: number
+    device_id: string
+    device_name: string
+    message: string
+    timestamp: string
+  }[]
+}
+
 export type RegistrationField = keyof DeviceRegistration
 export type FieldErrors = Partial<Record<RegistrationField, string>>
 
@@ -55,6 +73,52 @@ function isDevice(value: unknown): value is Device {
     isDeviceType(device.device_type) &&
     typeof device.ip_address === 'string' &&
     (device.status === 'online' || device.status === 'offline')
+  )
+}
+
+function isDeviceAnalytics(value: unknown): value is DeviceAnalytics {
+  if (typeof value !== 'object' || value === null) return false
+  const analytics = value as Record<string, unknown>
+  const isCount = (count: unknown): count is number => typeof count === 'number' && Number.isFinite(count)
+  const isDeviceCount = (item: unknown): boolean => {
+    if (typeof item !== 'object' || item === null) return false
+    const row = item as Record<string, unknown>
+    return typeof row.device_id === 'string' && typeof row.name === 'string' && isCount(row.alert_count)
+  }
+
+  return (
+    isCount(analytics.total_devices) &&
+    isCount(analytics.online_devices) &&
+    isCount(analytics.offline_devices) &&
+    Array.isArray(analytics.device_type_counts) &&
+    analytics.device_type_counts.every((item) => {
+      if (typeof item !== 'object' || item === null) return false
+      const row = item as Record<string, unknown>
+      return isDeviceType(row.device_type) && isCount(row.count)
+    }) &&
+    Array.isArray(analytics.status_counts) &&
+    analytics.status_counts.every((item) => {
+      if (typeof item !== 'object' || item === null) return false
+      const row = item as Record<string, unknown>
+      return (row.status === 'online' || row.status === 'offline') && isCount(row.count)
+    }) &&
+    isCount(analytics.total_alerts) &&
+    Array.isArray(analytics.alert_counts_per_device) &&
+    analytics.alert_counts_per_device.every(isDeviceCount) &&
+    Array.isArray(analytics.repeated_alert_devices) &&
+    analytics.repeated_alert_devices.every(isDeviceCount) &&
+    Array.isArray(analytics.latest_alerts) &&
+    analytics.latest_alerts.every((item) => {
+      if (typeof item !== 'object' || item === null) return false
+      const row = item as Record<string, unknown>
+      return (
+        isCount(row.alert_id) &&
+        typeof row.device_id === 'string' &&
+        typeof row.device_name === 'string' &&
+        typeof row.message === 'string' &&
+        typeof row.timestamp === 'string'
+      )
+    })
   )
 }
 
@@ -116,6 +180,16 @@ export async function listDevices(filters: DeviceFilters = {}, signal?: AbortSig
   if (!response.ok) throw apiError(response, payload)
   if (!Array.isArray(payload) || !payload.every(isDevice)) {
     throw new Error('The server returned an invalid device list.')
+  }
+  return payload
+}
+
+export async function getDeviceAnalytics(signal?: AbortSignal): Promise<DeviceAnalytics> {
+  const response = await fetch('/api/analytics/devices', { signal })
+  const payload = await responsePayload(response)
+  if (!response.ok) throw apiError(response, payload)
+  if (!isDeviceAnalytics(payload)) {
+    throw new Error('The server returned an invalid analytics response.')
   }
   return payload
 }
