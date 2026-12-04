@@ -83,7 +83,9 @@ def test_analytics_empty_database_returns_zeroes_and_empty_alert_lists(sqlite_en
 	assert analytics.latest_alerts == []
 
 
-def test_analytics_endpoint_returns_traced_json(sqlite_engine, analytics_data, monkeypatch):
+def test_analytics_endpoint_returns_traced_json(
+	sqlite_engine, analytics_data, monkeypatch, authenticated_user
+):
 	monkeypatch.setattr(database, "SessionLocal", sessionmaker(bind=sqlite_engine))
 	monkeypatch.setattr(main, "engine", sqlite_engine)
 	with TestClient(main.app) as client:

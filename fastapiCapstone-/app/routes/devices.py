@@ -1,6 +1,8 @@
 import structlog
 from fastapi import APIRouter, Depends, Query, status
 
+from app.auth import get_current_user, require_admin
+from app.db.models import UserRow
 from app.dependencies import get_device_service
 from app.logging_config import device_id_fingerprint
 from app.models import (
@@ -10,7 +12,11 @@ from app.services.device_service import DeviceService
 from app.services.probe import simulate_device_probe
 
 
-router = APIRouter(prefix="/devices", tags=["devices"])
+router = APIRouter(
+	prefix="/devices",
+	tags=["devices"],
+	dependencies=[Depends(get_current_user)],
+)
 logger = structlog.get_logger("netpulse.devices")
 
 
@@ -22,6 +28,7 @@ logger = structlog.get_logger("netpulse.devices")
 )
 def register_device(
 	device: DeviceCreate,
+	_admin: UserRow = Depends(require_admin),
 	service: DeviceService = Depends(get_device_service),
 ) -> DeviceResponse:
 	logger.info(
@@ -36,7 +43,7 @@ def list_devices(
 	service: DeviceService = Depends(get_device_service),
 	status: DeviceStatus | None = None,
 	device_type: DeviceType | None = None,
-	search: str | None = None,
+	search: str | None = Query(default=None, max_length=128),
 	limit: int | None = Query(default=None, ge=1, le=100),
 	offset: int | None = Query(default=None, ge=0),
 ) -> list[DeviceResponse]:
@@ -82,6 +89,7 @@ async def probe_device(
 def update_device_status(
 	device_id: str,
 	status_update: StatusUpdate,
+	_admin: UserRow = Depends(require_admin),
 	service: DeviceService = Depends(get_device_service),
 ) -> DeviceResponse:
 	return service.update_status(device_id, status_update)

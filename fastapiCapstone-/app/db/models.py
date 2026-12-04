@@ -1,7 +1,7 @@
-from datetime import datetime
-from typing import Any
+from datetime import datetime, timezone
+from typing import Any, Literal
 
-from sqlalchemy import DateTime, Index, String, TypeDecorator
+from sqlalchemy import Boolean, CheckConstraint, DateTime, Index, String, TypeDecorator
 from sqlalchemy.engine import Dialect
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.types import TypeEngine
@@ -9,7 +9,7 @@ from sqlalchemy.types import TypeEngine
 from app.db.database import Base
 
 
-class AlertTimestamp(TypeDecorator[datetime]):
+class TimezonePreservingDateTime(TypeDecorator[datetime]):
 	impl = DateTime(timezone=True)
 	cache_ok = True
 
@@ -53,4 +53,22 @@ class AlertRow(Base):
 	id: Mapped[int] = mapped_column(primary_key=True)
 	device_id: Mapped[str] = mapped_column(String)
 	message: Mapped[str] = mapped_column(String)
-	timestamp: Mapped[datetime] = mapped_column(AlertTimestamp())
+	timestamp: Mapped[datetime] = mapped_column(TimezonePreservingDateTime())
+
+
+class UserRow(Base):
+	__tablename__ = "users"
+	__table_args__ = (
+		CheckConstraint("role IN ('admin', 'viewer')", name="ck_users_role"),
+	)
+
+	id: Mapped[int] = mapped_column(primary_key=True)
+	username: Mapped[str] = mapped_column(String(64), unique=True, index=True, nullable=False)
+	hashed_password: Mapped[str] = mapped_column(String(255), nullable=False)
+	role: Mapped[Literal["admin", "viewer"]] = mapped_column(String, nullable=False)
+	is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+	created_at: Mapped[datetime] = mapped_column(
+		TimezonePreservingDateTime(),
+		default=lambda: datetime.now(timezone.utc),
+		nullable=False,
+	)

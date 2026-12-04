@@ -17,7 +17,7 @@ from app.services.device_service import DeviceService
 
 
 @pytest.fixture
-def api_database(sqlite_engine, monkeypatch):
+def api_database(sqlite_engine, monkeypatch, authenticated_user):
 	events = []
 
 	class TrackedSession(Session):

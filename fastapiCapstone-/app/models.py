@@ -8,6 +8,9 @@ from pydantic import BaseModel, ConfigDict, StringConstraints
 DeviceType = Literal["router", "switch", "server"]
 DeviceStatus = Literal["online", "offline"]
 DeviceName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+DeviceId = Annotated[
+	str, StringConstraints(strip_whitespace=True, min_length=1, max_length=128)
+]
 
 
 class DeviceCreate(BaseModel):
@@ -25,7 +28,7 @@ class DeviceCreate(BaseModel):
 		}
 	)
 
-	device_id: str
+	device_id: DeviceId
 	name: DeviceName
 	device_type: DeviceType
 	ip_address: IPv4Address

@@ -6,6 +6,7 @@ import {
   isDeviceType,
   listDevices,
   registerDevice,
+  updateDeviceStatus,
   type Device,
   type DeviceAnalytics,
   type DeviceFilters,
@@ -14,6 +15,10 @@ import {
   type FieldErrors,
   type RegistrationField,
 } from './api/deviceApi'
+import { type ApiClient } from './api/client'
+import { useAuth } from './auth/AuthContext'
+import { LoginPage } from './auth/LoginPage'
+import { type UserProfile } from './auth/types'
 import './App.css'
 
 type RegistrationForm = {
@@ -55,6 +60,7 @@ function isValidIPv4(value: string): boolean {
 function validateRegistration(form: RegistrationForm): FieldErrors {
   const errors: FieldErrors = {}
   if (!form.device_id.trim()) errors.device_id = 'Enter a device ID.'
+  if (form.device_id.trim().length > 128) errors.device_id = 'Use no more than 128 characters.'
   if (!form.name.trim()) errors.name = 'Enter a device name.'
   if (!isDeviceType(form.device_type)) errors.device_type = 'Choose a device type.'
   if (!isValidIPv4(form.ip_address.trim())) errors.ip_address = 'Enter a valid IPv4 address.'
@@ -87,6 +93,25 @@ function getDeviceFilterKey(
 }
 
 function App() {
+  const { session, logout } = useAuth()
+  return session
+    ? <Dashboard api={session.api} user={session.user} logout={logout} />
+    : <LoginPage />
+}
+
+function Dashboard({ api, user, logout }: { api: ApiClient; user: UserProfile; logout: () => void }) {
+  const isAdmin = user.role === 'admin'
+  const [revision, setRevision] = useState(0)
+  const [updatingDevice, setUpdatingDevice] = useState<string | null>(null)
+  const mutationRef = useRef<AbortController | null>(null)
+  const mounted = useRef(false)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+      mutationRef.current?.abort()
+    }
+  }, [])
   const [state, setState] = useState<DeviceState>({ kind: 'loading' })
   const [summaryState, setSummaryState] = useState<DeviceState>({ kind: 'loading' })
   const [analyticsState, setAnalyticsState] = useState<AnalyticsState>({ kind: 'loading' })
@@ -115,7 +140,8 @@ function App() {
 
     async function loadSummary() {
       try {
-        const devices = await listDevices({}, controller.signal)
+        const devices = await listDevices(api, {}, controller.signal)
+        if (controller.signal.aborted) return
         setSummaryState({ kind: 'loaded', devices })
       } catch (error) {
         if (!controller.signal.aborted) {
@@ -129,14 +155,15 @@ function App() {
 
     void loadSummary()
     return () => controller.abort()
-  }, [])
+  }, [api, revision])
 
   useEffect(() => {
     const controller = new AbortController()
 
     async function loadAnalytics() {
       try {
-        const analytics = await getDeviceAnalytics(controller.signal)
+        const analytics = await getDeviceAnalytics(api, controller.signal)
+        if (controller.signal.aborted) return
         setAnalyticsState({ kind: 'loaded', analytics })
       } catch (error) {
         if (!controller.signal.aborted) {
@@ -150,7 +177,7 @@ function App() {
 
     void loadAnalytics()
     return () => controller.abort()
-  }, [])
+  }, [api, revision])
 
   useEffect(() => {
     const timeout = window.setTimeout(() => setSearchTerm(searchInput.trim()), 250)
@@ -164,9 +191,11 @@ function App() {
     async function loadDevices() {
       try {
         const devices = await listDevices(
+          api,
           getDeviceFilters(searchTerm, statusFilter, deviceTypeFilter),
           controller.signal,
         )
+        if (controller.signal.aborted) return
         setState({ kind: 'loaded', devices, queryKey })
       } catch (error) {
         if (!controller.signal.aborted) {
@@ -181,9 +210,10 @@ function App() {
 
     void loadDevices()
     return () => controller.abort()
-  }, [activeFilterKey, searchTerm, statusFilter, deviceTypeFilter])
+  }, [api, revision, activeFilterKey, searchTerm, statusFilter, deviceTypeFilter])
 
   function openRegistration() {
+    if (!isAdmin) return
     setForm(emptyRegistration())
     setFieldErrors({})
     setFormError('')
@@ -211,6 +241,7 @@ function App() {
 
   async function submitRegistration(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (!isAdmin || isSubmitting || updatingDevice) return
     const errors = validateRegistration(form)
     setFieldErrors(errors)
     setFormError('')
@@ -227,53 +258,20 @@ function App() {
     }
 
     setIsSubmitting(true)
+    const controller = new AbortController()
+    mutationRef.current = controller
     try {
-      const registered = await registerDevice(registration)
-      setState((current) => {
-        const currentDevices = current.kind === 'loaded' ? current.devices : []
-        const devices = [...currentDevices.filter((device) => device.device_id !== registered.device_id), registered]
-        devices.sort((left, right) => left.device_id.localeCompare(right.device_id))
-        return { kind: 'loaded', devices }
-      })
+      const registered = await registerDevice(api, registration, controller.signal)
+      if (!mounted.current || controller.signal.aborted) return
       setFeedback({ kind: 'success', message: `${registered.name} was registered successfully.` })
       setFormOpen(false)
       setForm(emptyRegistration())
       setFieldErrors({})
       setFormError('')
       setState({ kind: 'loading' })
-
-      try {
-        const [devices, allDevices] = await Promise.all([
-          listDevices(getDeviceFilters(searchTerm, statusFilter, deviceTypeFilter)),
-          listDevices(),
-        ])
-        setState({
-          kind: 'loaded',
-          devices,
-          queryKey: getDeviceFilterKey(searchTerm, statusFilter, deviceTypeFilter),
-        })
-        setSummaryState({ kind: 'loaded', devices: allDevices })
-        try {
-          const analytics = await getDeviceAnalytics()
-          setAnalyticsState({ kind: 'loaded', analytics })
-        } catch (error) {
-          setAnalyticsState({
-            kind: 'error',
-            message: error instanceof Error ? error.message : 'An unexpected error occurred.',
-          })
-        }
-      } catch {
-        setFeedback({
-          kind: 'success',
-          message: 'Device registered. The inventory could not be refreshed; reload to sync it.',
-        })
-        setState({
-          kind: 'error',
-          message: 'The device was saved, but the inventory could not be refreshed.',
-          queryKey: getDeviceFilterKey(searchTerm, statusFilter, deviceTypeFilter),
-        })
-      }
+      setRevision((value) => value + 1)
     } catch (error) {
+      if (!mounted.current || controller.signal.aborted) return
       if (error instanceof DeviceApiError) {
         setFieldErrors(error.fieldErrors)
         setFormError(error.message)
@@ -283,7 +281,25 @@ function App() {
         setFormError(error instanceof Error ? error.message : 'Registration failed. Please try again.')
       }
     } finally {
-      setIsSubmitting(false)
+      if (mounted.current && !controller.signal.aborted) setIsSubmitting(false)
+    }
+  }
+
+  async function changeStatus(device: Device) {
+    if (!isAdmin || updatingDevice || isSubmitting) return
+    const controller = new AbortController()
+    mutationRef.current = controller
+    setUpdatingDevice(device.device_id)
+    try {
+      await updateDeviceStatus(api, device.device_id, device.status === 'online' ? 'offline' : 'online', controller.signal)
+      if (!mounted.current || controller.signal.aborted) return
+      setFeedback({ kind: 'success', message: `${device.name} status updated.` })
+      setRevision((value) => value + 1)
+    } catch (error) {
+      if (!mounted.current || controller.signal.aborted) return
+      setFeedback({ kind: 'error', message: error instanceof Error ? error.message : 'Unable to update device status.' })
+    } finally {
+      if (mounted.current && !controller.signal.aborted) setUpdatingDevice(null)
     }
   }
 
@@ -332,7 +348,11 @@ function App() {
             <span className="brand-mark" aria-hidden="true">N</span>
             <span>NetPulse</span>
           </div>
-          <span className="topbar-label">Network overview</span>
+          <div className="account-controls">
+            <span className="account-name">{user.username}</span>
+            <span className="role-badge">{user.role}</span>
+            <button type="button" className="secondary-button" onClick={logout}>Log out</button>
+          </div>
         </div>
       </header>
       <main className="dashboard">
@@ -342,9 +362,9 @@ function App() {
             <h1>Device dashboard</h1>
             <p>Monitor your network devices and their current status.</p>
           </div>
-          <button className="primary-button add-device-button" type="button" onClick={openRegistration}>
+          {isAdmin && <button className="primary-button add-device-button" type="button" onClick={openRegistration}>
             <span aria-hidden="true">+</span> Add Device
-          </button>
+          </button>}
         </div>
 
         {feedback && (
@@ -522,6 +542,7 @@ function App() {
                   <input
                     id="device-search"
                     type="search"
+                    maxLength={128}
                     value={searchInput}
                     onChange={(event) => setSearchInput(event.target.value)}
                     placeholder="Name, IP address, or ID"
@@ -588,6 +609,7 @@ function App() {
                         <th scope="col">Type</th>
                         <th scope="col">IP address</th>
                         <th scope="col">Status</th>
+                        {isAdmin && <th scope="col">Actions</th>}
                       </tr>
                     </thead>
                     <tbody>
@@ -603,6 +625,14 @@ function App() {
                               {device.status}
                             </span>
                           </td>
+                          {isAdmin && <td>
+                            <button className="secondary-button" type="button"
+                              disabled={updatingDevice !== null || isSubmitting}
+                              aria-label={`Set ${device.name} ${device.status === 'online' ? 'offline' : 'online'}`}
+                              onClick={() => void changeStatus(device)}>
+                              {updatingDevice === device.device_id ? 'Updating...' : `Set ${device.status === 'online' ? 'offline' : 'online'}`}
+                            </button>
+                          </td>}
                         </tr>
                       ))}
                     </tbody>
@@ -614,7 +644,7 @@ function App() {
         )}
       </main>
 
-      <dialog
+      {isAdmin && <dialog
         ref={dialogRef}
         className="registration-dialog"
         aria-labelledby="registration-title"
@@ -649,6 +679,7 @@ function App() {
               <input
                 id="device-id"
                 name="device_id"
+                maxLength={128}
                 value={form.device_id}
                 onChange={(event) => updateField('device_id', event.target.value)}
                 autoFocus
@@ -720,7 +751,7 @@ function App() {
             </button>
           </div>
         </form>
-      </dialog>
+      </dialog>}
     </>
   )
 }

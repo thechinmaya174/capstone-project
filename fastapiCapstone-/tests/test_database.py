@@ -74,7 +74,7 @@ def test_startup_creates_tables_and_scoped_session_finishes_before_response(data
 
 	async def run():
 		async with main.app.router.lifespan_context(main.app):
-			assert set(inspect(engine).get_table_names()) == {"devices", "alerts"}
+			assert set(inspect(engine).get_table_names()) == {"devices", "alerts", "users"}
 			await request(main.app, "/health", events)
 
 	asyncio.run(run())
@@ -84,6 +84,9 @@ def test_startup_creates_tables_and_scoped_session_finishes_before_response(data
 	}
 	assert {column["name"] for column in inspect(engine).get_columns("alerts")} == {
 		"id", "device_id", "message", "timestamp",
+	}
+	assert {column["name"] for column in inspect(engine).get_columns("users")} == {
+		"id", "username", "hashed_password", "role", "is_active", "created_at",
 	}
 
 

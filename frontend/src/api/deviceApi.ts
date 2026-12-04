@@ -44,22 +44,6 @@ export type DeviceAnalytics = {
 export type RegistrationField = keyof DeviceRegistration
 export type FieldErrors = Partial<Record<RegistrationField, string>>
 
-export class DeviceApiError extends Error {
-  readonly status: number
-  readonly fieldErrors: FieldErrors
-
-  constructor(
-    message: string,
-    status: number,
-    fieldErrors: FieldErrors = {},
-  ) {
-    super(message)
-    this.name = 'DeviceApiError'
-    this.status = status
-    this.fieldErrors = fieldErrors
-  }
-}
-
 export function isDeviceType(value: unknown): value is DeviceType {
   return typeof value === 'string' && deviceTypes.some((type) => type === value)
 }
@@ -122,86 +106,50 @@ function isDeviceAnalytics(value: unknown): value is DeviceAnalytics {
   )
 }
 
-function isRegistrationField(value: unknown): value is RegistrationField {
-  return value === 'device_id' || value === 'name' || value === 'device_type' || value === 'ip_address'
-}
-
-async function responsePayload(response: Response): Promise<unknown> {
-  try {
-    return await response.json()
-  } catch {
-    return null
-  }
-}
-
-function apiError(response: Response, payload: unknown): DeviceApiError {
-  const detail =
-    typeof payload === 'object' && payload !== null
-      ? (payload as Record<string, unknown>).detail
-      : undefined
-
-  if (typeof detail === 'string') {
-    return new DeviceApiError(detail, response.status)
-  }
-
-  if (Array.isArray(detail)) {
-    const fieldErrors: FieldErrors = {}
-    const messages: string[] = []
-
-    for (const item of detail) {
-      if (typeof item !== 'object' || item === null) continue
-      const validationError = item as Record<string, unknown>
-      const location = Array.isArray(validationError.loc) ? validationError.loc : []
-      const field = location[location.length - 1]
-      const message = typeof validationError.msg === 'string' ? validationError.msg : 'Invalid value.'
-      if (isRegistrationField(field)) fieldErrors[field] = message
-      messages.push(message)
-    }
-
-    return new DeviceApiError(
-      messages.join(' ') || `Request failed (HTTP ${response.status}).`,
-      response.status,
-      fieldErrors,
-    )
-  }
-
-  return new DeviceApiError(`Request failed (HTTP ${response.status}).`, response.status)
-}
-
-export async function listDevices(filters: DeviceFilters = {}, signal?: AbortSignal): Promise<Device[]> {
+export async function listDevices(api: ApiClient, filters: DeviceFilters = {}, signal?: AbortSignal): Promise<Device[]> {
   const query = new URLSearchParams()
   if (filters.search) query.set('search', filters.search)
   if (filters.status) query.set('status', filters.status)
   if (filters.deviceType) query.set('device_type', filters.deviceType)
   const queryString = query.toString()
-  const url = queryString ? `/api/devices?${queryString}` : '/api/devices'
-  const response = await fetch(url, { signal })
-  const payload = await responsePayload(response)
-  if (!response.ok) throw apiError(response, payload)
+  const url = queryString ? `/devices?${queryString}` : '/devices'
+  const payload = await api(url, { signal })
   if (!Array.isArray(payload) || !payload.every(isDevice)) {
     throw new Error('The server returned an invalid device list.')
   }
   return payload
 }
 
-export async function getDeviceAnalytics(signal?: AbortSignal): Promise<DeviceAnalytics> {
-  const response = await fetch('/api/analytics/devices', { signal })
-  const payload = await responsePayload(response)
-  if (!response.ok) throw apiError(response, payload)
+export async function getDeviceAnalytics(api: ApiClient, signal?: AbortSignal): Promise<DeviceAnalytics> {
+  const payload = await api('/analytics/devices', { signal })
   if (!isDeviceAnalytics(payload)) {
     throw new Error('The server returned an invalid analytics response.')
   }
   return payload
 }
 
-export async function registerDevice(device: DeviceRegistration): Promise<Device> {
-  const response = await fetch('/api/devices', {
+export async function registerDevice(api: ApiClient, device: DeviceRegistration, signal?: AbortSignal): Promise<Device> {
+  const payload = await api('/devices', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(device),
+    signal,
   })
-  const payload = await responsePayload(response)
-  if (!response.ok) throw apiError(response, payload)
   if (!isDevice(payload)) throw new Error('The server returned an invalid device record.')
   return payload
 }
+
+export async function updateDeviceStatus(
+  api: ApiClient, deviceId: string, status: Device['status'], signal?: AbortSignal,
+): Promise<Device> {
+  const payload = await api(`/devices/${encodeURIComponent(deviceId)}/status`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ status }),
+    signal,
+  })
+  if (!isDevice(payload)) throw new Error('The server returned an invalid device record.')
+  return payload
+}
+import { type ApiClient } from './client'
+export { ApiError as DeviceApiError } from './client'
